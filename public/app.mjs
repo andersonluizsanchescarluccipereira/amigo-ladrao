@@ -1,4 +1,4 @@
-import { emptyGame, addPerson, removePerson, renamePerson, startGame, drawPerson, chooseGift, stealGift, canSteal, validateGame, MAX_STEALS } from './engine.mjs';
+import { emptyGame, addPerson, removePerson, renamePerson, startGame, drawPerson, chooseGift, stealGift, keepGift, canSteal, validateGame, MAX_STEALS } from './engine.mjs';
 
 const KEY = 'amigo-ladrao-v1';
 const app = document.querySelector('#app');
@@ -65,6 +65,7 @@ function renderSetup() {
       <li><span class="rule-icon">🎁</span><div><b>Escolha ou roube</b>O participante pega um presente da mesa ou de outra pessoa.</div></li>
       <li><span class="rule-icon">🔄</span><div><b>Quem perdeu joga</b>A pessoa roubada escolhe outro presente. Não vale recuperar o mesmo imediatamente.</div></li>
       <li><span class="rule-icon">🔒</span><div><b>Até três roubos</b>No terceiro roubo, o presente fica definitivamente com quem o roubou.</div></li>
+      <li><span class="rule-icon">🔁</span><div><b>Rodada final</b>Com todos sorteados, o primeiro pode roubar outra vez, entregando o seu presente a quem perdeu. A pessoa roubada também pode roubar, e assim por diante, até alguém decidir ficar com o presente ou não sobrar presente para roubar.</div></li>
     </ul></section>
   </div></div>`;
 }
@@ -73,8 +74,10 @@ function renderGifts(){
   return '<div class="gift-list">'+game.gifts.map(g=>{
     const locked = g.steals === MAX_STEALS;
     const blocked = g.id === game.blockedGift;
+    const mine = game.phase==='final' && g.owner === game.current;
     const button = locked ? '<span class="lock">🔒 Definitivo</span>' :
-      blocked && game.phase==='action' ? '<span class="lock">Não agora</span>' :
+      mine ? '<span class="lock mine">Seu presente</span>' :
+      blocked && (game.phase==='action' || game.phase==='final') ? '<span class="lock">Não agora</span>' :
       canSteal(game,g) ? `<button class="btn small primary" data-action="steal" data-id="${g.id}">Roubar</button>` : '';
     return `<div class="gift ${locked?'locked-gift':''}"><div class="gift-icon" aria-hidden="true">${locked?'🔒':'🎁'}</div><div class="gift-data"><strong>${esc(giftName(g))}</strong><span>Com ${esc(nameOf(g.owner))}</span><div class="steals" aria-label="${g.steals} de 3 roubos">${Array.from({length:3},(_,i)=>'<i class="'+(i<g.steals?'on':'')+'"></i>').join('')} ${g.steals}/3 roubos</div></div>${button}</div>`;
   }).join('')+'</div>';
@@ -87,16 +90,19 @@ function renderGame(){
     turn = `<section class="card action-card"><div class="turn-label">PRÓXIMO SORTEIO</div><h1 class="turn-name small">Quem vai jogar?</h1><p class="sub">Restam ${game.remaining.length} ${game.remaining.length===1?'participante':'participantes'} para sortear.</p><div class="action-buttons"><button class="btn primary full" data-action="draw">🎲 Sortear próximo participante</button></div></section>`;
   } else if (game.phase === 'action') {
     turn = `<section class="card action-card draw-effect"><div class="turn-label">${game.blockedGift?'FOI ROUBADO(A) · SUA VEZ':'PESSOA SORTEADA · SUA VEZ'}</div><h1 class="turn-name">${esc(nameOf(game.current))}</h1><p class="sub">${game.blockedGift?'Escolha um presente da mesa ou roube outro permitido.':'Escolha um presente da mesa ou roube de alguém.'}</p><div class="action-buttons"><button class="btn primary full" data-action="pick">🎁 Escolher presente da mesa</button></div></section>`;
+  } else if (game.phase === 'final') {
+    const own = game.gifts.find(g=>g.owner===game.current);
+    turn = `<section class="card action-card draw-effect"><div class="turn-label">RODADA FINAL · ${game.blockedGift?'FOI ROUBADO(A) · ':''}SUA VEZ</div><h1 class="turn-name">${esc(nameOf(game.current))}</h1><p class="sub">Você está com <strong>${esc(giftName(own))}</strong>. Pode roubar um presente não bloqueado e entregar o seu a quem perdeu, ou ficar com ele e encerrar a brincadeira.</p><div class="action-buttons"><button class="btn primary full" data-action="keep">✋ Ficar com meu presente e encerrar</button></div></section>`;
   } else {
     turn = `<section class="card action-card done"><div class="celebrate" aria-hidden="true">🎉</div><div class="turn-label">BRINCADEIRA ENCERRADA</div><h1 class="turn-name small">Todo mundo presenteado!</h1><p class="sub">Os ${n} participantes terminaram com um presente. Confira a lista final e guarde a lembrança da ceia.</p><div class="action-buttons"><button class="btn full" data-action="new-game">Jogar novamente</button></div></section>`;
   }
   return `
-  <section class="card progress-card"><div><h2>${game.phase==='done'?'Partida finalizada':'Brincadeira em andamento'}</h2><p class="sub">${resolved} de ${n} pessoas com presente</p></div><span class="count">${pct}%</span><div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Progresso da brincadeira"><div class="progress-fill" style="width:${pct}%"></div></div></section>
+  <section class="card progress-card"><div><h2>${game.phase==='done'?'Partida finalizada':game.phase==='final'?'Rodada final':'Brincadeira em andamento'}</h2><p class="sub">${resolved} de ${n} pessoas com presente</p></div><span class="count">${pct}%</span><div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Progresso da brincadeira"><div class="progress-fill" style="width:${pct}%"></div></div></section>
   <div class="stats"><div class="stat"><strong>${n}</strong><span>Participantes</span></div><div class="stat"><strong>${n-resolved}</strong><span>Na mesa</span></div><div class="stat"><strong>${locked}</strong><span>Definitivos</span></div></div>
   <div class="grid"><div class="stack">${turn}
-    <section class="card"><div class="card-head"><div><h2>Presentes</h2><p class="sub">${game.phase==='done'?'Resultado final':game.phase==='action'?'Toque em Roubar para escolher um presente.':'Confira quem está com cada presente.'}</p></div><span class="count">${resolved}</span></div>${renderGifts()}</section>
+    <section class="card"><div class="card-head"><div><h2>Presentes</h2><p class="sub">${game.phase==='done'?'Resultado final':game.phase==='action'||game.phase==='final'?'Toque em Roubar para escolher um presente.':'Confira quem está com cada presente.'}</p></div><span class="count">${resolved}</span></div>${renderGifts()}</section>
   </div><div class="stack">
-    <section class="card"><h2>Histórico da partida</h2><p class="sub">Sorteios, escolhas e roubos.</p><div class="history" style="margin-top:16px">${game.log.length ? [...game.log].reverse().map(l=>'<div class="history-row"><span class="history-icon">'+({draw:'🎲',pick:'🎁',steal:'🔄'}[l.type])+'</span><span>'+esc(l.text)+'</span></div>').join('') : '<div class="empty">As jogadas aparecerão aqui.</div>'}</div></section>
+    <section class="card"><h2>Histórico da partida</h2><p class="sub">Sorteios, escolhas e roubos.</p><div class="history" style="margin-top:16px">${game.log.length ? [...game.log].reverse().map(l=>'<div class="history-row"><span class="history-icon">'+({draw:'🎲',pick:'🎁',steal:'🔄',final:'🔁',end:'🏁'}[l.type])+'</span><span>'+esc(l.text)+'</span></div>').join('') : '<div class="empty">As jogadas aparecerão aqui.</div>'}</div></section>
     ${game.remaining.length?'<section class="card"><div class="card-head"><h2>Aguardando sorteio</h2><span class="count">'+game.remaining.length+'</span></div><div class="history">'+game.remaining.map(id=>'<div class="history-row">'+esc(nameOf(id))+'</div>').join('')+'</div></section>':''}
     <div class="footer-row"><button class="btn outline" data-action="undo" ${!undo.length?'disabled':''}>↶ Desfazer última ação</button></div>
     <p class="notice"><span>💾</span>${storageOK?'Partida salva neste dispositivo.':'Salvamento indisponível; exporte um backup.'}</p>
@@ -148,9 +154,11 @@ app.addEventListener('click', e=>{
       case 'steal': {
         const gift=game.gifts.find(g=>g.id===Number(id));
         if(!gift||!canSteal(game,gift))throw Error('Esse presente não pode ser roubado.');
-        confirmAction('Confirmar roubo?',nameOf(game.current)+' vai roubar '+giftName(gift)+' de '+nameOf(gift.owner)+'.'+(gift.steals===2?' Este será o terceiro roubo: o presente ficará bloqueado.':''),'Roubar',()=>{commit(stealGift(game,gift.id));window.scrollTo({top:0,behavior:'smooth'});});
+        const own=game.phase==='final'?game.gifts.find(g=>g.owner===game.current):null;
+        confirmAction('Confirmar roubo?',nameOf(game.current)+' vai roubar '+giftName(gift)+' de '+nameOf(gift.owner)+'.'+(own?' '+nameOf(gift.owner)+' fica com '+giftName(own)+'.':'')+(gift.steals===2?' Este será o terceiro roubo: o presente ficará bloqueado.':''),'Roubar',()=>{commit(stealGift(game,gift.id));window.scrollTo({top:0,behavior:'smooth'});});
         break;
       }
+      case 'keep': confirmAction('Encerrar a brincadeira?', nameOf(game.current)+' vai ficar com o presente atual e a rodada final termina.','Encerrar',()=>commit(keepGift(game)));break;
       case 'undo': if(undo.length)confirmAction('Desfazer última ação?', 'A partida voltará ao estado anterior.','Desfazer',()=>{game=undo.pop();save();render();notify('Última ação desfeita.');});break;
       case 'new-game': confirmAction('Nova partida?', 'Os participantes serão mantidos, mas a partida atual será apagada.','Nova partida',()=>{undo=[];commit(emptyGame(game.people),false);});break;
     }

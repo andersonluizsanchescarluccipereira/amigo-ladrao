@@ -29,7 +29,8 @@ Também é possível executar `npx vercel --prod` caso tenha a CLI disponível e
 - Cada presente recebe um número automático e pode receber um nome opcional para identificação.
 - O roubo muda a posse do presente e passa a vez para a pessoa que o perdeu. Ela não pode recuperar imediatamente o mesmo presente.
 - O terceiro roubo bloqueia definitivamente o presente.
-- Quando todas as pessoas estiverem com presente, o app mostra o resultado final.
+- **Rodada final:** quando todos tiverem sido sorteados, a primeira pessoa sorteada pode roubar um presente que ainda não esteja bloqueado, entregando o seu a quem perdeu. A vez passa para a pessoa roubada, que também pode roubar (sem pegar de volta, na hora, o presente que acabou de perder), e assim por diante. Quem está com um presente bloqueado não pode trocá-lo.
+- A rodada final termina quando alguém escolhe **Ficar com meu presente e encerrar** ou quando não sobra presente para roubar (todos bloqueados com três roubos). Então o app mostra o resultado final.
 - A função **Desfazer última ação** recupera o estado anterior (até 120 ações). O menu permite reiniciar mantendo os nomes ou apagar os dados.
 
 ## Persistência e instalação
@@ -44,7 +45,7 @@ No celular, use a opção de instalação do navegador (Safari no iPhone, Chrome
 npm test
 ```
 
-Verifica a engine da partida, incluindo 40 participantes, sorteio sem repetição, cadeias de roubo, limite de três roubos e validação de backup.
+Verifica a engine da partida, incluindo 40 participantes, sorteio sem repetição, cadeias de roubo, limite de três roubos, rodada final e validação de backup.
 
 ## Estrutura
 
